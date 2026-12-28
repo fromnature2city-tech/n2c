@@ -70,6 +70,9 @@ afterAll(async () => {
 });
 
 it("says once that a task has run far too long, and leaves it running", async () => {
+  expect(state.started.filter((t) => t === "notify")).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(state.started.filter((t) => t === "notify")).toHaveLength(2);
   await minutes(1);
   expect(state.started.filter((t) => t === "automations")).toHaveLength(1);
   await minutes(13);
@@ -85,5 +88,5 @@ it("says once that a task has run far too long, and leaves it running", async ()
 
 it("hands each run's result on, for its problems to be reported", () => {
   expect(state.problems.length).toBeGreaterThan(1);
-  expect(state.problems[0]).toEqual(["campaigns", { sent: 0, problems: ["campaign-1: the mailbox refused it"] }]);
+  expect(state.problems.find(([task]) => task === "campaigns")).toEqual(["campaigns", { sent: 0, problems: ["campaign-1: the mailbox refused it"] }]);
 });

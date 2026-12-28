@@ -169,7 +169,7 @@ describe("delivering a notification", () => {
     const w = world([notice()]);
     const sent = serve(w);
     expect(await deliverNotifications(env)).toEqual({ claimed: 1, email: 1, sms: 1, push: 1, failed: 0 });
-    expect(sent.rpcs("claim_notification_deliveries")).toEqual([{ p_min_age_seconds: 45, p_limit: 200 }]);
+    expect(sent.rpcs("claim_notification_deliveries")).toEqual([{ p_min_age_seconds: 0, p_limit: 200 }]);
     expect(w.tables.notifications![0]).toMatchObject({ delivered_at: "now", delivery: { email: "sent", sms: "sent", push: "sent" }, delivery_failed_at: null });
     // Nothing is left to claim, so nothing goes twice.
     expect(await deliverNotifications(env)).toMatchObject({ claimed: 0 });

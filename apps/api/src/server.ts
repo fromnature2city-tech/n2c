@@ -1,7 +1,7 @@
 /**
  * Single-process server for Railway, Docker and local runs: the web app, the API, and a built-in
  * scheduler for background tasks (Railway cron jobs can't run more often than every 5 minutes,
- * and automations need every minute).
+ * automations need every minute, and notification delivery runs every ten seconds).
  *
  * In a Crewtavo instance (JWT_SECRET set; see lib/stack.ts and deploy/README.md) it is also the
  * gateway to the instance's own Supabase services, and it applies database migrations as it starts:
@@ -219,13 +219,14 @@ async function migrate(again = false): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Scheduler: once a minute, run every task whose cron expression matches. A task still running
-// from the last tick is skipped rather than started twice. Tasks are safe to run concurrently
-// across replicas, but CREWTAVO_SCHEDULER=off keeps extra replicas quiet.
+// Minute-based scheduler: run every task whose cron expression matches. Notification delivery
+// has its own ten-second timer below. A task still running is skipped rather than started twice.
+// Tasks are safe to run concurrently across replicas, but CREWTAVO_SCHEDULER=off keeps extra replicas quiet.
 // ---------------------------------------------------------------------------------------------
 /** The tasks running now: when each started, and whether it's been said to be slow (watch). */
 const running = new Map<TaskName, { since: number; slow: boolean }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
+let notifyTimer: ReturnType<typeof setTimeout> | undefined;
 /** Set once the server has been asked to stop (shutdown, below): nothing new starts after that. */
 let stopping = false;
 
@@ -253,21 +254,23 @@ async function tick() {
   watch(now.getTime());
   for (const [expression, tasks] of Object.entries(CRON_TASKS)) {
     if (!cronMatches(expression, now)) continue;
-    for (const task of tasks) {
-      if (running.has(task)) continue;
-      running.set(task, { since: Date.now(), slow: false });
-      runTask(task, env)
-        .then((result) => {
-          if (process.env.CREWTAVO_LOG_TASKS === "1" || Object.values(result).some((v) => typeof v === "number" && v > 0)) console.log(JSON.stringify({ task, ...result }));
-          reportTaskProblems(task, result);
-        })
-        .catch((error) => {
-          console.error(`Task ${task} failed`, error);
-          reportTaskFailure(task, error);
-        })
-        .finally(() => running.delete(task));
-    }
+    for (const task of tasks) startTask(task);
   }
+}
+
+function startTask(task: TaskName) {
+  if (stopping || running.has(task)) return;
+  running.set(task, { since: Date.now(), slow: false });
+  runTask(task, env)
+    .then((result) => {
+      if (process.env.CREWTAVO_LOG_TASKS === "1" || Object.values(result).some((v) => typeof v === "number" && v > 0)) console.log(JSON.stringify({ task, ...result }));
+      reportTaskProblems(task, result);
+    })
+    .catch((error) => {
+      console.error(`Task ${task} failed`, error);
+      reportTaskFailure(task, error);
+    })
+    .finally(() => running.delete(task));
 }
 
 function scheduleNext() {
@@ -276,6 +279,14 @@ function scheduleNext() {
     void tick();
     scheduleNext();
   }, delay);
+}
+
+function scheduleNotify() {
+  notifyTimer = setTimeout(() => {
+    if (stopping) return;
+    startTask("notify");
+    scheduleNotify();
+  }, 10_000);
 }
 
 void migrate().then(async () => {
@@ -294,6 +305,8 @@ void migrate().then(async () => {
   await retryStartup(() => migrate(true), undefined, () => stopping);
   if (stopping || startup()?.state === "failed" || process.env.CREWTAVO_SCHEDULER === "off") return;
   scheduleNext();
+  startTask("notify");
+  scheduleNotify();
   console.log("Background tasks: running in this process");
   // Started with a new web address (Settings → Web address)? Say so now rather than at the next tick.
   runTask("address", env).catch((error) => console.error("Task address failed", error));
@@ -318,6 +331,7 @@ async function shutdown(signal: string) {
   stopping = true;
   console.log(`${signal} received, shutting down`);
   if (timer) clearTimeout(timer);
+  if (notifyTimer) clearTimeout(notifyTimer);
   let closed = false;
   listener.close(() => (closed = true));
   const idle = await whenIdle(() => {

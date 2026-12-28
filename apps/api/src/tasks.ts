@@ -58,7 +58,7 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // in the last week failed (services/postcards.ts).
   // Team chat messages scheduled to be sent, and reminders about messages, whose minute has come (services/chatLater.ts).
   // Webhooks whose events are waiting, or whose next try has come (services/webhooks.ts).
-  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards", "chat_later", "webhooks"],
+  "* * * * *": ["automations", "campaigns", "social", "postcards", "chat_later", "webhooks"],
   "*/2 * * * *": ["address"],
   // Review reminders go at 1:30pm in each company's time zone (services/reviews.ts). Autopay charges
   // what's due (services/autopay.ts) and sends the invoices over a bank account's limit to their

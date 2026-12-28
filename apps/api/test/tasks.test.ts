@@ -596,6 +596,11 @@ describe("social posts", () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST rpc/claim_social_posts"]);
     expect(calls[0]!.body).toEqual({ p_limit: 1, p_hold_seconds: 300 });
   });
+
+  it("keeps notifications off the minute-based cron for their dedicated faster scheduler", () => {
+    expect(TASKS).toContain("notify");
+    expect(CRON_TASKS["* * * * *"]).not.toContain("notify");
+  });
 });
 
 describe("clients who haven't had a visit in a while", () => {

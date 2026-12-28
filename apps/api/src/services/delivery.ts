@@ -1,8 +1,8 @@
 /**
  * Delivers notifications beyond the bell: email, text and phone push, by each person's choices
- * (Settings → Profile → Notifications). Runs every minute, about a minute after each is made so
- * quick changes have folded together; one already read in the app is skipped. One email and one text
- * per person per run, however many notifications there are. A sub on a sign-in Crewtavo made for
+ * (Settings → Profile → Notifications). Runs every ten seconds with no initial age delay; one
+ * already read in the app is skipped. One email and one text per person per run, however many
+ * notifications there are. A sub on a sign-in Crewtavo made for
  * them is reached at the phone and email the office keeps on their record
  * (public.sub_notice_contacts), so the office's corrections reach them; a phone they put on their own
  * profile comes first for texts. Google reviews of 3 stars or more go by push only (byEmail), and 1 and
@@ -55,14 +55,14 @@ interface Row {
 
 installSpanish();
 
-/** As many as one run claims: each can be an email, a text and a few pushes, and the next run is a minute away. */
+/** As many as one run claims: each can be an email, a text and a few pushes. */
 const BATCH = 200;
 
 const CHANNEL_NAMES: Record<NotificationChannel, string> = { email: "Email", sms: "Text", push: "Push" };
 
 export async function deliverNotifications(env: Env, options: { minAgeSeconds?: number } = {}) {
   const admin = adminClient(env);
-  const { data, error } = await admin.rpc("claim_notification_deliveries", { p_min_age_seconds: options.minAgeSeconds ?? 45, p_limit: BATCH });
+  const { data, error } = await admin.rpc("claim_notification_deliveries", { p_min_age_seconds: options.minAgeSeconds ?? 0, p_limit: BATCH });
   if (error) throw new Error(error.message);
   const claimed = (data ?? []) as Row[];
   const counts = { claimed: claimed.length, email: 0, sms: 0, push: 0, failed: 0 };
